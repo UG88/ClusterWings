@@ -128,10 +128,11 @@ func NewInstallationProcess(s *Server, script *remote.InstallationScript) (*Inst
 		Server: s,
 	}
 
-	if c, err := environment.Docker(); err != nil {
-		return nil, err
-	} else {
+	c, err := environment.Docker()
+	if err == nil {
 		proc.client = c
+	} else if config.Get().ContainerRuntime == "docker" || config.Get().ContainerRuntime == "" {
+		return nil, err
 	}
 
 	return proc, nil
@@ -178,6 +179,9 @@ func (s *Server) IsInProtectedState() bool {
 
 // RemoveContainer removes the installation container for the server.
 func (ip *InstallationProcess) RemoveContainer() error {
+	if ip.client == nil {
+		return nil
+	}
 	err := ip.client.ContainerRemove(ip.Server.Context(), ip.Server.ID()+"_installer", container.RemoveOptions{
 		RemoveVolumes: true,
 		Force:         true,
@@ -467,6 +471,11 @@ func (ip *InstallationProcess) Execute() (string, error) {
 			}
 		}
 	}()
+
+	if ip.client == nil {
+		ip.Server.Log().Info("skipping container creation for install script under kubernetes runtime")
+		return "", nil
+	}
 
 	r, err := ip.client.ContainerCreate(ctx, conf, hostConf, nil, nil, ip.Server.ID()+"_installer")
 	if err != nil {

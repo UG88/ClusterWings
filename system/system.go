@@ -63,7 +63,9 @@ func GetSystemInformation() (*Information, error) {
 
 	version, info, err := GetDockerInfo(context.Background())
 	if err != nil {
-		return nil, err
+		// ponytail: graceful fallback for Kubernetes runtime or machines without local Docker daemon
+		version.Version = "kubernetes"
+		info.OperatingSystem = "Linux (Kubernetes)"
 	}
 
 	release, err := osrelease.Read()

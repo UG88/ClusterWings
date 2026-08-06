@@ -347,9 +347,13 @@ type Configuration struct {
 	// validate against it.
 	AuthenticationToken string `json:"token" yaml:"token"`
 
-	Api    ApiConfiguration    `json:"api" yaml:"api"`
-	System SystemConfiguration `json:"system" yaml:"system"`
-	Docker DockerConfiguration `json:"docker" yaml:"docker"`
+	Api        ApiConfiguration        `json:"api" yaml:"api"`
+	System     SystemConfiguration     `json:"system" yaml:"system"`
+	Docker     DockerConfiguration     `json:"docker" yaml:"docker"`
+	Kubernetes KubernetesConfiguration `json:"kubernetes" yaml:"kubernetes"`
+
+	// ContainerRuntime specifies the container backend driver ("docker" or "kubernetes").
+	ContainerRuntime string `default:"docker" json:"container_runtime" yaml:"container_runtime"`
 
 	// Defines internal throttling configurations for server processes to prevent
 	// someone from running an endless loop that spams data to logs.

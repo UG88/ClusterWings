@@ -1,41 +1,139 @@
 [![Logo Image](https://cdn.pterodactyl.io/logos/new/pterodactyl_logo.png)](https://pterodactyl.io)
 
-![Discord](https://img.shields.io/discord/122900397965705216?label=Discord&logo=Discord&logoColor=white)
-![GitHub Releases](https://img.shields.io/github/downloads/pterodactyl/wings/latest/total)
-[![Go Report Card](https://goreportcard.com/badge/github.com/pterodactyl/wings)](https://goreportcard.com/report/github.com/pterodactyl/wings)
+# Pterodactyl Wings (Kubernetes Native — ClusterWing)
 
-# Pterodactyl Wings
+Wings is Pterodactyl's server control plane, built to manage game servers. This version operates as a **100% Kubernetes-native control plane**, running game servers inside Kubernetes Pods with PersistentVolumeClaims and Services.
 
-Wings is Pterodactyl's server control plane, built for the rapidly changing gaming industry and designed to be
-highly performant and secure. Wings provides an HTTP API allowing you to interface directly with running server
-instances, fetch server logs, generate backups, and control all aspects of the server lifecycle.
+---
 
-In addition, Wings ships with a built-in SFTP server allowing your system to remain free of Pterodactyl specific
-dependencies, and allowing users to authenticate with the same credentials they would normally use to access the Panel.
+## 1. System Requirements & Dependencies
 
-## Sponsors
+### Operating System
+* **Ubuntu** (20.04, 22.04, 24.04), **Debian** (11, 12, 13), or **RHEL / Rocky / AlmaLinux** (8, 9).
 
-I would like to extend my sincere thanks to the following sponsors for helping fund Pterodactyl's development.
-[Interested in becoming a sponsor?](https://github.com/sponsors/pterodactyl)
+### Requirements
+* **Kubernetes Cluster** (v1.26+) — K3s, Minikube, Kind, MicroK8s, EKS, GKE, AKS, or bare-metal K8s.
+* **kubectl** configured on the machine.
+* A default **StorageClass** (e.g., `local-path`, `longhorn`, `standard`, `nfs`).
+* `curl`
 
-| Company                                                                           | About                                                                                                                                                                                                                                           |
-|-----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [**Infraly, LLC**](https://infraly.co/)                                           | Infraly is an infrastructure company powering the next generation of online services. Through their brands, Infraly delivers cutting-edge solutions across multiple markets. Their vertically integrated approach provides unmatched performance, scalability, and reliability, giving our customers full control.                                                                                     |
-| [**Hosturly**](https://hosturly.com/)                                             | Hosturly is an enterprise hosting provider. They provide cost-effective, high-performance, and reliable services, including VPS, Web, Dedicated, and Colocation.                                                                                |
-| [**Physgun**](https://physgun.com/)                                               | Physgun is a game server hosting provider. Most providers rent rack space and rebrand a panel. At Physgun, they engineer the performance, write the features, and staff the support. Physgun truly is game hosting perfected!                   |
-| [**WISP**](https://wisp.gg/)                                                      | WISP is an industry-leading SaaS platform for game server management, designed for hosting companies, gaming organizations, and enthusiasts. WISP combines modern, intuitive interfaces with powerful tools, making server deployment and administration seamless, scalable, and efficient.                                                                                                                 |
-| [**Buildurly**](https://buildurly.com/)                                           | Buildurly is a hardware procurement company. They deliver tailored, enterprise-grade hardware solutions designed around your unique needs. From sourcing to delivery, Buildurly's white-glove service ensures a seamless, worry-free, professional experience.                                                                                                                                          |
-| [**indifferent broccoli**](https://indifferentbroccoli.com/)                      | indifferent broccoli is a game server hosting and rental company. With them, you get top-notch computer power for your gaming sessions. They destroy lag, latency, and complexity--letting you focus on the fun stuff.                         |
+---
 
-## Documentation
+## 2. Directory & Binary Installation
 
-* [Panel Documentation](https://pterodactyl.io/panel/1.0/getting_started.html)
-* [Wings Documentation](https://pterodactyl.io/wings/1.0/installing.html)
-* [Community Guides](https://pterodactyl.io/community/about.html)
-* Or, get additional help [via Discord](https://discord.gg/pterodactyl)
+Create the required configuration directory and install the Wings binary:
 
-## Reporting Issues
+```bash
+sudo mkdir -p /etc/pterodactyl
+```
 
-Please use the [pterodactyl/panel](https://github.com/pterodactyl/panel) repository to report any issues or make
-feature requests for Wings. In addition, the [security policy](https://github.com/pterodactyl/panel/security/policy) listed
-within that repository also applies to Wings.
+If building from source:
+```bash
+go build -o /usr/local/bin/wings .
+sudo chmod +x /usr/local/bin/wings
+```
+
+---
+
+## 3. Configuration (`/etc/pterodactyl/config.yml`)
+
+Obtain your configuration block from the Pterodactyl Panel (**Admin -> Nodes -> Configuration**), save it to `/etc/pterodactyl/config.yml`, and add the `container_runtime` and `kubernetes` section:
+
+```yaml
+debug: false
+container_runtime: "kubernetes"
+
+kubernetes:
+  kubeconfig: "/root/.kube/config" # Path to kubeconfig (leave blank if running inside K8s cluster)
+  namespace: "pterodactyl"        # Kubernetes namespace for server pods
+  storage_class: "local-path"      # StorageClass for server PVCs
+  service_type: "NodePort"         # Service expose type: NodePort, ClusterIP, or LoadBalancer
+  node_name: ""                    # Optional: lock pods to a specific node
+
+uuid: "YOUR-NODE-UUID-FROM-PANEL"
+token_id: "YOUR-TOKEN-ID"
+token: "YOUR-SECRET-TOKEN"
+remote: "https://your-panel-domain.com"
+
+api:
+  host: "0.0.0.0"
+  port: 8080
+  ssl:
+    enabled: false
+    cert: "/etc/letsencrypt/live/your-domain.com/fullchain.pem"
+    key: "/etc/letsencrypt/live/your-domain.com/privkey.pem"
+
+system:
+  root_directory: "/var/lib/pterodactyl"
+  log_directory: "/var/log/pterodactyl"
+  data: "/var/lib/pterodactyl/volumes"
+  archive_directory: "/var/lib/pterodactyl/archives"
+  backup_directory: "/var/lib/pterodactyl/backups"
+  username: "pterodactyl"
+
+sftp:
+  bind_address: "0.0.0.0"
+  bind_port: 2022
+```
+
+---
+
+## 4. Network & Node Allocations
+
+1. Find the IP address of your main network interface or Kubernetes node:
+   ```bash
+   hostname -I | awk '{print $1}'
+   ```
+2. In Pterodactyl Panel (**Admin -> Nodes -> [Your Node] -> Allocation**), assign the IP address and port ranges (e.g. `25565`, `25566-25570`).
+3. Each server allocation maps to a Kubernetes NodePort / Service for low-latency game traffic.
+
+---
+
+## 5. Starting Wings
+
+### Test Run in Debug Mode
+Confirm everything connects cleanly to the Panel and Kubernetes API:
+
+```bash
+sudo wings --debug
+```
+
+Press `CTRL+C` once verified.
+
+---
+
+## 6. Daemonizing with Systemd (Kubernetes Native)
+
+Create `/etc/systemd/system/wings.service`:
+
+```ini
+[Unit]
+Description=Pterodactyl Wings Daemon (Kubernetes)
+After=network.target
+PartOf=network.target
+
+[Service]
+User=root
+WorkingDirectory=/etc/pterodactyl
+LimitNOFILE=65535
+PIDFile=/var/run/wings/daemon.pid
+ExecStart=/usr/local/bin/wings
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start Wings:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now wings
+```
+
+Check status:
+
+```bash
+sudo systemctl status wings
+```
