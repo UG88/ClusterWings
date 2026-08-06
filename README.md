@@ -172,7 +172,42 @@ sudo systemctl enable --now wings
 
 ---
 
-## 7. Helpful Commands & Troubleshooting Information
+## 7. Zero Data-Loss Migration Guide (Docker -> Kubernetes)
+
+Migrating from standard Docker Wings to ClusterWings (Kubernetes) is **100% smooth with zero data loss**. Server files, worlds, player data, and configurations remain untouched.
+
+### Step 1: Stop Existing Docker Wings Daemon
+```bash
+sudo systemctl stop wings
+```
+
+### Step 2: Install Kubernetes (e.g. K3s)
+```bash
+curl -sfL https://get.k3s.io | sh -
+sudo mkdir -p /root/.kube
+sudo cp /etc/rancher/k3s/k3s.yaml /root/.kube/config
+```
+
+### Step 3: Install ClusterWings Binary
+Build and copy the new ClusterWings binary to `/usr/local/bin/wings`:
+```bash
+go build -o /usr/local/bin/wings .
+```
+
+### Step 4: Update `/etc/pterodactyl/config.yml`
+Add `container_runtime: "kubernetes"` to your `/etc/pterodactyl/config.yml`.
+
+### Step 5: Start ClusterWings Service
+```bash
+sudo systemctl daemon-reload
+sudo systemctl start wings
+```
+
+**How it preserves data**: Server volume data resides at `/var/lib/pterodactyl/volumes/<server-uuid>`. ClusterWings automatically binds the Kubernetes PVC for each server directly to its existing volume directory. All game files, worlds, and settings are preserved without moving or re-uploading a single byte!
+
+---
+
+## 8. Helpful Commands & Troubleshooting Information
 
 ### Monitoring Kubernetes Resources
 To view running game server Pods, PVCs, Services, and ConfigMaps created by Wings:
