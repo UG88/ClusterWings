@@ -6,16 +6,54 @@ Wings is Pterodactyl's server control plane, built to manage game servers. This 
 
 ---
 
-## 1. System Requirements & Dependencies
+## 1. Kubernetes Cluster Installation Commands
 
-### Operating System
-* **Ubuntu** (20.04, 22.04, 24.04), **Debian** (11, 12, 13), or **RHEL / Rocky / AlmaLinux** (8, 9).
+If you do not have a Kubernetes cluster running yet, choose one of the options below:
 
-### Requirements
-* **Kubernetes Cluster** (v1.26+) — K3s, Minikube, Kind, MicroK8s, EKS, GKE, AKS, or bare-metal K8s.
-* **kubectl** configured on the machine.
-* A default **StorageClass** (e.g., `local-path`, `longhorn`, `standard`, `nfs`).
-* `curl`
+### Option A: K3s Installation (Recommended for Production & VPS)
+K3s is a lightweight, production-ready Kubernetes distribution that includes a built-in `local-path` storage provisioner.
+
+```bash
+# 1. Install K3s
+curl -sfL https://get.k3s.io | sh -
+
+# 2. Configure kubeconfig permissions for root / wings
+sudo mkdir -p /root/.kube
+sudo cp /etc/rancher/k3s/k3s.yaml /root/.kube/config
+sudo chmod 600 /root/.kube/config
+
+# 3. Verify node and storage status
+kubectl get nodes
+kubectl get storageclass
+```
+
+---
+
+### Option B: Minikube Installation (For Local Development & Testing)
+```bash
+# 1. Download & install Minikube
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+
+# 2. Start Minikube
+minikube start --driver=docker
+
+# 3. Enable local-path storage addon
+minikube addons enable storage-provisioner
+```
+
+---
+
+### Option C: Kind Installation (Kubernetes in Docker)
+```bash
+# 1. Download Kind
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.20.0/kind-linux-amd64
+chmod +x ./kind
+sudo mv ./kind /usr/local/bin/kind
+
+# 2. Create Kind Cluster
+kind create cluster --name clusterwings
+```
 
 ---
 
@@ -132,8 +170,38 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now wings
 ```
 
-Check status:
+---
+
+## 7. Helpful Commands & Troubleshooting Information
+
+### Monitoring Kubernetes Resources
+To view running game server Pods, PVCs, Services, and ConfigMaps created by Wings:
 
 ```bash
-sudo systemctl status wings
+# View all resources in pterodactyl namespace
+kubectl get all,pvc,cm -n pterodactyl
+
+# Stream logs of a specific server Pod directly via kubectl
+kubectl logs -n pterodactyl pterodactyl-<SERVER-UUID> -f
+
+# Inspect a server Pod details or event history
+kubectl describe pod -n pterodactyl pterodactyl-<SERVER-UUID>
+```
+
+### Firewall & Port Opening
+Ensure the following ports are open on your host firewall (UFW, Firewalld, or Cloud Security Group):
+
+| Port | Protocol | Purpose |
+| :--- | :--- | :--- |
+| `8080` | TCP | Wings HTTP API (Panel communication) |
+| `2022` | TCP | Wings SFTP Server |
+| `25565`+ | TCP/UDP | Game Server allocations (e.g., Minecraft, Source engine) |
+| `30000-32767` | TCP/UDP | Kubernetes NodePort service range |
+
+```bash
+# UFW Example
+sudo ufw allow 8080/tcp
+sudo ufw allow 2022/tcp
+sudo ufw allow 25565/tcp
+sudo ufw allow 25565/udp
 ```
